@@ -64,14 +64,7 @@ class SubmissionStatus(AppLogger):
         }
 
     @cached_property
-    def project_from_config(self):
-        project = self.db_state.get('projectAccession')
-        if not project and self.submission_config_file:
-            project = self.submission_config_file.query('brokering', 'ena', 'PROJECT')
-        return project
-
-    @cached_property
-    def analysis_from_config(self):
+    def analysis(self):
         analyses = {}
         if self.submission_config_file:
             analyses.update(self.submission_config_file.query('brokering', 'ena', 'ANALYSIS', ret_default={}) or {})
@@ -83,18 +76,14 @@ class SubmissionStatus(AppLogger):
         return analyses or None
 
     @cached_property
-    def taxonomy_from_config(self):
-        taxonomies = self.db_state.get('projectTaxonomies')
-        if isinstance(taxonomies, (int, str)):
-            taxonomies = str(taxonomies).split(',')
-        taxonomy_ids = {str(t).strip() for t in taxonomies or [] if str(t).strip().isdigit()}
-        if len(taxonomy_ids) == 1:
-            return int(taxonomy_ids.pop())
-        if self.submission_config_file:
-            return self.submission_config_file.query('submission', 'taxonomy_id')
+    def taxonomy(self):
+        taxonomy_id = self.db_state.get('projectTaxonomies', [])
+        if not taxonomy_id and self.submission_config_file:
+            taxonomy_id = self.submission_config_file.query('submission', 'taxonomy_id')
+        return taxonomy_id
 
-    def source_assembly_from_config(self, analysis):
-        alias = [alias for alias, a in (self.analysis_from_config or {}).items() if analysis == a]
+    def source_assembly(self, analysis):
+        alias = [alias for alias, a in (self.analysis or {}).items() if analysis == a]
         if not alias:
             return None
         assembly = self._db_analyses().get(alias[0], {}).get('assemblyAccession')
@@ -116,14 +105,16 @@ class SubmissionStatus(AppLogger):
 
     @cached_property
     def project(self):
-        project_accession = self.project_from_config
+        project_accession = self.db_state.get('projectAccession')
+        if not project_accession and self.submission_config_file:
+            project_accession = self.submission_config_file.query('brokering', 'ena', 'PROJECT')
         if not project_accession:
             project_accession = self.retrieve_project_from_metadata()
         return project_accession
 
     @cached_property
     def analyses(self):
-        analysis_dict = self.analysis_from_config
+        analysis_dict = self.analysis
         if analysis_dict:
             return analysis_dict.values()
 
@@ -140,9 +131,9 @@ class SubmissionStatus(AppLogger):
                 if not status:
                     all_status.append(self.build_status(
                         analysis=analysis,
-                        taxonomy=self.taxonomy_from_config,
-                        source_assembly=self.source_assembly_from_config(analysis),
-                        target_assembly=self.find_current_target_assembly_for_taxonomy(self.taxonomy_from_config)
+                        taxonomy=self.taxonomy,
+                        source_assembly=self.source_assembly(analysis),
+                        target_assembly=self.find_current_target_assembly_for_taxonomy(self.taxonomy)
                     ))
                 else:
                     all_status.extend(status)

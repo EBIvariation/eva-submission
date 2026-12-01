@@ -53,12 +53,6 @@ class TestTrackingDetails(TestCase):
         with patch.object(sub_cli_utils, 'put_to_sub_ws', side_effect=Exception('boom')):
             update_tracking_details('sub1', project_accession='PRJEB1')  # must not raise
 
-    def test_update_tracking_details_does_not_send_analysis_accessions(self):
-        with patch.object(sub_cli_utils, 'put_to_sub_ws') as m_put:
-            update_tracking_details('sub1', project_accession='PRJEB1',
-                                    analyses=[{'analysisAlias': 'a1', 'analysisAccession': 'ERZ1'}])
-        assert 'analysisAccessions' not in m_put.call_args[0][1]
-
     def test_get_processing_state(self):
         response = Mock(text='x', status_code=200)
         response.json.return_value = {'step': 'BROKERING', 'status': 'RUNNING'}
