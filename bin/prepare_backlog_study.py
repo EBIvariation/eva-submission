@@ -23,8 +23,8 @@ from ebi_eva_common_pyutils.logger import logging_config as log_cfg
 from eva_sub_cli_processing import sub_cli_utils
 from eva_submission.submission_backlog import SubmissionBacklog, SubmissionMetadataForBacklog
 from eva_submission.submission_brokering import SubmissionBrokering
-from eva_submission.submission_validation import SubmissionValidation
 from eva_submission.submission_config import load_config
+from eva_submission.submission_validation import SubmissionValidation
 
 logger = log_cfg.get_logger(__name__)
 
@@ -33,7 +33,11 @@ def main():
     possible_validation_tasks = ['vcf_check', 'assembly_check']
     forced_validation_tasks = list(set(SubmissionValidation.all_validation_tasks) - set(possible_validation_tasks))
     argparse = ArgumentParser(description='Prepare to process backlog study and validate VCFs.')
-    argparse.add_argument('--submission_id', required=True, type=str, help='Submission ID of the submission')
+
+    target = argparse.add_mutually_exclusive_group(required=True)
+    target.add_argument('--submission_id', type=str, help='Submission ID of the submission')
+    target.add_argument('--eload', type=int, help='The ELOAD number for the submission')
+
     argparse.add_argument('--project_accession', required=True, type=str,
                           help='Specify the project to be loaded from ENA into EVAPRO')
     argparse.add_argument('--analysis_accessions', required=False, type=str, nargs='+',
@@ -69,9 +73,9 @@ def main():
     # Load the config_file from default location
     load_config()
 
-    submission = sub_cli_utils.fetch_submission(args.submission_id)
-    if not submission:
-        logger.error(f'Submission {args.submission_id} not found')
+    args.submission_id = sub_cli_utils.resolve_submission_id(args.submission_id, args.eload)
+    if not args.submission_id:
+        logger.error('Could not resolve the requested submission')
         sys.exit(1)
 
     if args.project_accession:

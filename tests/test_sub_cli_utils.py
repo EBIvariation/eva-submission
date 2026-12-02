@@ -1,3 +1,6 @@
+import os
+import tempfile
+from copy import deepcopy
 from unittest import TestCase
 from unittest.mock import patch, Mock
 
@@ -91,3 +94,177 @@ class TestTrackingDetails(TestCase):
         with patch.object(sub_cli_utils.requests, 'delete', side_effect=Exception('boom')):
             assert sub_cli_utils.delete_tracking_details('sub1') is None
 
+
+class TestEloadDirectoryCompatibility(TestCase):
+
+    def setUp(self):
+        self.original_cfg = deepcopy(cfg.content)
+        self.temp_dir = tempfile.TemporaryDirectory()
+
+        self.submissions_dir = os.path.join(self.temp_dir.name, 'submissions')
+        self.nobackup_submissions_dir = os.path.join(self.temp_dir.name, 'nobackup_submissions')
+
+        os.makedirs(self.submissions_dir)
+        os.makedirs(self.nobackup_submissions_dir)
+
+        cfg.content = {'submissions_dir': self.submissions_dir,
+                       'nobackup_submissions_dir': self.nobackup_submissions_dir}
+
+        self.eload_id = 123
+        self.eload_name = 'ELOAD_123'
+        self.submission_id = 'submission-uuid'
+
+    def tearDown(self):
+        cfg.content = self.original_cfg
+        self.temp_dir.cleanup()
+
+    @property
+    def parent_directories(self):
+        return (self.submissions_dir, self.nobackup_submissions_dir)
+
+    def create_submission_directories(self):
+        for parent_dir in self.parent_directories:
+            os.makedirs(os.path.join(parent_dir, self.submission_id))
+
+    def test_create_eload_symlinks(self):
+        self.create_submission_directories()
+
+        sub_cli_utils.create_eload_symlinks(self.eload_id, self.submission_id)
+
+        for parent_dir in self.parent_directories:
+            eload_path = os.path.join(parent_dir, self.eload_name)
+            submission_path = os.path.join(parent_dir, self.submission_id)
+
+            self.assertTrue(os.path.islink(eload_path))
+            self.assertEqual(os.readlink(eload_path), self.submission_id)
+            self.assertEqual(os.path.realpath(eload_path), os.path.realpath(submission_path))
+
+    def test_create_eload_symlinks_is_idempotent(self):
+        self.create_submission_directories()
+
+        sub_cli_utils.create_eload_symlinks(self.eload_id, self.submission_id)
+        sub_cli_utils.create_eload_symlinks(self.eload_id, self.submission_id)
+
+        for parent_dir in self.parent_directories:
+            self.assertTrue(os.path.islink(os.path.join(parent_dir, self.eload_name)))
+
+    def test_create_eload_symlinks_fails_when_target_missing(self):
+        with self.assertRaises(FileNotFoundError):
+            sub_cli_utils.create_eload_symlinks(self.eload_id, self.submission_id)
+
+    def test_create_eload_symlinks_rejects_wrong_symlink(self):
+        self.create_submission_directories()
+
+        wrong_submission = os.path.join(self.submissions_dir, 'wrong-submission')
+        os.makedirs(wrong_submission)
+
+        os.symlink('wrong-submission', os.path.join(self.submissions_dir, self.eload_name), target_is_directory=True)
+
+        with self.assertRaises(ValueError):
+            sub_cli_utils.create_eload_symlinks(self.eload_id, self.submission_id)
+
+    def test_create_eload_symlinks_rejects_real_eload_directory(self):
+        self.create_submission_directories()
+
+        os.makedirs(os.path.join(self.submissions_dir, self.eload_name))
+
+        with self.assertRaises(FileExistsError):
+            sub_cli_utils.create_eload_symlinks(self.eload_id, self.submission_id)
+
+    def test_move_legacy_directories_and_create_symlinks(self):
+        for parent_dir in self.parent_directories:
+            eload_dir = os.path.join(parent_dir, self.eload_name)
+            os.makedirs(eload_dir)
+
+            with open(os.path.join(eload_dir, 'test-data.txt'), 'w') as output:
+                output.write('legacy data')
+
+        legacy_config = os.path.join(self.submissions_dir, self.eload_name, f'.{self.eload_name}_config.yml')
+        with open(legacy_config, 'w') as output:
+            output.write('version: 1.24.0')
+
+        sub_cli_utils.move_eload_directories_and_create_symlinks(self.eload_id, self.submission_id)
+
+        for parent_dir in self.parent_directories:
+            eload_path = os.path.join(parent_dir, self.eload_name)
+            submission_path = os.path.join(parent_dir, self.submission_id)
+
+            self.assertTrue(os.path.isdir(submission_path))
+            self.assertTrue(os.path.islink(eload_path))
+            self.assertEqual(os.readlink(eload_path), self.submission_id)
+            self.assertTrue(os.path.isfile(os.path.join(submission_path, 'test-data.txt')))
+
+        renamed_config = os.path.join(self.submissions_dir, self.submission_id, f'.{self.submission_id}_config.yml')
+
+        self.assertTrue(os.path.isfile(renamed_config))
+        self.assertFalse(os.path.exists(legacy_config))
+
+    def test_move_creates_symlinks_when_eload_directories_absent(self):
+        self.create_submission_directories()
+
+        sub_cli_utils.move_eload_directories_and_create_symlinks(self.eload_id, self.submission_id)
+
+        for parent_dir in self.parent_directories:
+            self.assertTrue(os.path.islink(os.path.join(parent_dir, self.eload_name)))
+
+    def test_move_rejects_existing_destination(self):
+        os.makedirs(os.path.join(
+            self.submissions_dir, self.eload_name))
+        os.makedirs(os.path.join(self.submissions_dir, self.submission_id))
+
+        with self.assertRaises(FileExistsError):
+            sub_cli_utils.move_eload_directories_and_create_symlinks(self.eload_id, self.submission_id)
+
+    def test_move_rejects_non_directory_eload_path(self):
+        eload_path = os.path.join(self.submissions_dir, self.eload_name)
+
+        with open(eload_path, 'w') as output:
+            output.write('not a directory')
+
+        with self.assertRaises(ValueError):
+            sub_cli_utils.move_eload_directories_and_create_symlinks(self.eload_id, self.submission_id)
+
+    def test_resolve_submission_id_from_eload(self):
+        with (patch.object(sub_cli_utils, 'get_or_generate_submission_id_for_eload', return_value=self.submission_id)
+              as get_submission_id,
+              patch.object(sub_cli_utils, 'move_eload_directories_and_create_symlinks') as move_directories):
+            result = sub_cli_utils.resolve_submission_id(eload_id=self.eload_id)
+
+        self.assertEqual(result, self.submission_id)
+        get_submission_id.assert_called_once_with(self.eload_id, source='email')
+        move_directories.assert_called_once_with(self.eload_id, self.submission_id)
+
+    def test_resolve_submission_id_from_submission_id(self):
+        with (patch.object(sub_cli_utils, 'fetch_submission',
+                           return_value={'submissionId': self.submission_id,
+                                         'eloadId': self.eload_id}) as fetch_submission,
+              patch.object(sub_cli_utils, 'move_eload_directories_and_create_symlinks') as move_directories):
+            result = sub_cli_utils.resolve_submission_id(submission_id=self.submission_id)
+
+        self.assertEqual(result, self.submission_id)
+        fetch_submission.assert_called_once_with(self.submission_id)
+        move_directories.assert_called_once_with(self.eload_id, self.submission_id)
+
+    def test_resolve_submission_without_eload_does_not_migrate(self):
+        with (patch.object(sub_cli_utils, 'fetch_submission',
+                           return_value={'submissionId': self.submission_id, 'eloadId': None}),
+              patch.object(sub_cli_utils, 'move_eload_directories_and_create_symlinks') as move_directories):
+            result = sub_cli_utils.resolve_submission_id(submission_id=self.submission_id)
+
+        self.assertEqual(result, self.submission_id)
+        move_directories.assert_not_called()
+
+    def test_resolve_submission_returns_none_when_not_found(self):
+        with (patch.object(sub_cli_utils, 'fetch_submission', return_value=None),
+              patch.object(sub_cli_utils, 'move_eload_directories_and_create_symlinks') as move_directories):
+            result = sub_cli_utils.resolve_submission_id(submission_id=self.submission_id)
+
+        self.assertIsNone(result)
+        move_directories.assert_not_called()
+
+    def test_resolve_submission_requires_exactly_one_identifier(self):
+        with self.assertRaises(ValueError):
+            sub_cli_utils.resolve_submission_id()
+
+        with self.assertRaises(ValueError):
+            sub_cli_utils.resolve_submission_id(submission_id=self.submission_id, eload_id=self.eload_id)
