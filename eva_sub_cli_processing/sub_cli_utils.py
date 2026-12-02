@@ -1,3 +1,5 @@
+import os
+import shutil
 from datetime import datetime, date
 
 import requests
@@ -88,6 +90,102 @@ def get_or_generate_submission_id_for_eload(eload_id, source='email'):
     if not response:
         return None
     return response.get('submissionId')
+
+
+def _rename_legacy_config(submission_dir, eload_name, submission_id):
+    legacy_config = os.path.join(submission_dir, f'.{eload_name}_config.yml')
+    submission_config = os.path.join(submission_dir, f'.{submission_id}_config.yml')
+
+    if os.path.exists(legacy_config):
+        if os.path.exists(submission_config):
+            raise FileExistsError(f'Both legacy and submission config files exist: '
+                                  f'{legacy_config}, {submission_config}'
+                                  )
+        os.rename(legacy_config, submission_config)
+
+
+def _move_eload_directory_and_create_symlink(parent_dir, eload_id, submission_id):
+    os.makedirs(parent_dir, exist_ok=True)
+
+    eload_name = f'ELOAD_{eload_id}'
+    eload_dir, submission_dir = _paths(parent_dir, eload_id, submission_id)
+
+    # Validate an existing symlink and remain idempotent.
+    if os.path.islink(eload_dir):
+        _ensure_eload_symlink(parent_dir, eload_id, submission_id)
+        _rename_legacy_config(submission_dir, eload_name, submission_id)
+        return
+
+    if os.path.lexists(eload_dir):
+        if not os.path.isdir(eload_dir):
+            raise ValueError(f'{eload_dir} exists and is not a directory')
+
+        if os.path.lexists(submission_dir):
+            raise FileExistsError(f'Cannot move {eload_dir} to {submission_dir}: 'f'destination already exists')
+
+        shutil.move(eload_dir, submission_dir)
+
+        _rename_legacy_config(submission_dir, eload_name, submission_id)
+
+    # Handles both:
+    # 1. The directory was just moved.
+    # 2. No legacy ELOAD directory existed.
+    _ensure_eload_symlink(parent_dir, eload_id, submission_id)
+
+
+def create_eload_symlinks(eload_id, submission_id):
+    for parent_dir in (cfg['submissions_dir'],cfg['nobackup_submissions_dir']):
+        _ensure_eload_symlink(parent_dir,eload_id,submission_id)
+
+
+def move_eload_directories_and_create_symlinks(eload_id, submission_id):
+    for parent_dir in (cfg['submissions_dir'], cfg['nobackup_submissions_dir']):
+        _move_eload_directory_and_create_symlink(parent_dir, eload_id, submission_id)
+
+
+def _paths(parent_dir, eload_id, submission_id):
+    eload_dir = os.path.join(parent_dir, f'ELOAD_{eload_id}')
+    submission_dir = os.path.join(parent_dir, submission_id)
+    return eload_dir, submission_dir
+
+
+def _ensure_eload_symlink(parent_dir, eload_id, submission_id):
+    eload_dir, submission_dir = _paths(parent_dir, eload_id, submission_id)
+
+    if not os.path.isdir(submission_dir):
+        raise FileNotFoundError(f'Submission directory does not exist: {submission_dir}')
+
+    if os.path.islink(eload_dir):
+        if os.path.realpath(eload_dir) != os.path.realpath(submission_dir):
+            raise ValueError(f'{eload_dir} points to a different submission')
+        return
+
+    if os.path.lexists(eload_dir):
+        raise FileExistsError(f'Cannot create symlink {eload_dir}: path already exists')
+
+    os.symlink(submission_id, eload_dir, target_is_directory=True)
+
+
+def resolve_submission_id(submission_id=None, eload_id=None, source='email'):
+    if (submission_id is None) == (eload_id is None):
+        raise ValueError('Specify exactly one of submission_id or eload_id')
+
+    if submission_id is not None:
+        submission = fetch_submission(submission_id)
+        if not submission:
+            return None
+
+        eload_id = submission.get('eloadId')
+    else:
+        submission_id = get_or_generate_submission_id_for_eload(eload_id, source=source)
+        if not submission_id:
+            return None
+
+    if eload_id is not None:
+        move_eload_directories_and_create_symlinks(eload_id, submission_id)
+
+    return submission_id
+
 
 def update_tracking_details(submission_id, release_date=None, project_accession=None,
                             rt_link=None, metadata_json_file=None, project_title=None, project_taxonomies=None,

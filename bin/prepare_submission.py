@@ -19,6 +19,7 @@ from argparse import ArgumentParser
 
 from ebi_eva_common_pyutils.logger import logging_config as log_cfg
 
+from eva_sub_cli_processing import sub_cli_utils
 from eva_sub_cli_processing.sub_cli_to_submission_converter.sub_cli_to_submission_converter import \
     SubCLIToSubmissionConverter
 from eva_sub_cli_processing.sub_cli_utils import get_or_generate_submission_id_for_eload
@@ -57,6 +58,7 @@ def main():
 
     if args.submission_id:
         with SubCLIToSubmissionConverter(args.submission_id) as sub_cli_submission:
+            sub_cli_utils.create_eload_symlinks(args.eload, args.submission_id)
             if not args.force_cli:
                 sub_cli_submission.check_status()
             sub_cli_submission.retrieve_vcf_files_from_sub_cli_ftp_dir()
@@ -68,6 +70,7 @@ def main():
         assert args.submission_id is not None
 
         with SubmissionPreparation(args.submission_id) as submission:
+            sub_cli_utils.create_eload_symlinks(args.eload,args.submission_id)
             if args.ftp_box and args.submitter:
                 submission.copy_from_ftp(args.ftp_box, args.submitter)
             submission.detect_all(args.taxid, args.reference)
