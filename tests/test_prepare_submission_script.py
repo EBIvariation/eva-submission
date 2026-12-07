@@ -25,18 +25,18 @@ class TestPrepareSubmissionScript(TestCase):
         with (patch.object(sys,'argv',['prepare_submission.py', '--eload', '123']),
               patch.object( prepare_submission,'load_config'),
               patch.object(prepare_submission.log_cfg,'add_stdout_handler'),
-              patch.object(prepare_submission,'get_or_generate_submission_id_for_eload',return_value='submission-uuid'),
+              patch.object(prepare_submission.sub_cli_utils,'resolve_submission_ids',return_value=('submission-uuid', 123))
+              as resolve_submission_ids,
               patch.object(prepare_submission,'SubmissionPreparation') as submission_preparation,
-              patch.object(prepare_submission.sub_cli_utils,'create_eload_symlinks') as create_symlinks,
               patch.object(prepare_submission.sub_cli_utils,'move_eload_directories_and_create_symlinks') as move_directories):
 
             submission_preparation.return_value.__enter__.return_value = (submission)
 
             prepare_submission.main()
 
+        resolve_submission_ids.assert_called_once_with(eload_id=123, create_if_missing=True)
         submission_preparation.assert_called_once_with('submission-uuid')
-        create_symlinks.assert_called_once_with( 123,'submission-uuid')
-        move_directories.assert_not_called()
+        move_directories.assert_called_once_with(123,'submission-uuid')
 
         submission.detect_all.assert_called_once_with(None,None)
         submission.link_submission_id_and_eload.assert_called_once_with('submission-uuid', 123,'email')
@@ -48,7 +48,6 @@ class TestPrepareSubmissionScript(TestCase):
               patch.object(prepare_submission,'load_config'),
               patch.object(prepare_submission.log_cfg,'add_stdout_handler'),
               patch.object(prepare_submission,'SubCLIToSubmissionConverter') as converter_class,
-              patch.object(prepare_submission.sub_cli_utils,'create_eload_symlinks') as create_symlinks,
               patch.object(prepare_submission.sub_cli_utils,'move_eload_directories_and_create_symlinks') as move_directories):
 
             converter_class.return_value.__enter__.return_value = converter
@@ -56,8 +55,7 @@ class TestPrepareSubmissionScript(TestCase):
             prepare_submission.main()
 
         converter_class.assert_called_once_with('submission-uuid')
-        create_symlinks.assert_called_once_with(123,'submission-uuid')
-        move_directories.assert_not_called()
+        move_directories.assert_called_once_with(123, 'submission-uuid')
 
         converter.check_status.assert_called_once()
         converter.link_submission_id_and_eload.assert_called_once_with('submission-uuid',123,'eva-sub-cli')

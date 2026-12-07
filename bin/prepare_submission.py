@@ -22,7 +22,6 @@ from ebi_eva_common_pyutils.logger import logging_config as log_cfg
 from eva_sub_cli_processing import sub_cli_utils
 from eva_sub_cli_processing.sub_cli_to_submission_converter.sub_cli_to_submission_converter import \
     SubCLIToSubmissionConverter
-from eva_sub_cli_processing.sub_cli_utils import get_or_generate_submission_id_for_eload
 from eva_submission.submission_config import load_config
 from eva_submission.submission_preparation import SubmissionPreparation
 
@@ -58,7 +57,7 @@ def main():
 
     if args.submission_id:
         with SubCLIToSubmissionConverter(args.submission_id) as sub_cli_submission:
-            sub_cli_utils.create_eload_symlinks(args.eload, args.submission_id)
+            sub_cli_utils.move_eload_directories_and_create_symlinks(args.eload, args.submission_id)
             if not args.force_cli:
                 sub_cli_submission.check_status()
             sub_cli_submission.retrieve_vcf_files_from_sub_cli_ftp_dir()
@@ -66,15 +65,16 @@ def main():
             sub_cli_submission.detect_all(args.taxid, args.reference)
             sub_cli_submission.link_submission_id_and_eload(args.submission_id, args.eload, "eva-sub-cli")
     else:
-        args.submission_id = get_or_generate_submission_id_for_eload(args.eload)
-        assert args.submission_id is not None
+        args.submission_id, _ = sub_cli_utils.resolve_submission_ids(eload_id=args.eload, create_if_missing=True)
+        if not args.submission_id:
+            argparse.error(f'Could not resolve a submission ID for ELOAD_{args.eload}')
 
         with SubmissionPreparation(args.submission_id) as submission:
-            sub_cli_utils.create_eload_symlinks(args.eload,args.submission_id)
+            sub_cli_utils.move_eload_directories_and_create_symlinks(args.eload, args.submission_id)
             if args.ftp_box and args.submitter:
                 submission.copy_from_ftp(args.ftp_box, args.submitter)
             submission.detect_all(args.taxid, args.reference)
-            submission.link_submission_id_and_eload(args.submission_id, args.eload, "email")
+            submission.link_submission_id_and_eload(args.submission_id, args.eload, 'email')
 
 
 if __name__ == "__main__":

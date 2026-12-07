@@ -156,34 +156,34 @@ def _ensure_eload_symlink(parent_dir, eload_id, submission_id):
         raise FileNotFoundError(f'Submission directory does not exist: {submission_dir}')
 
     if os.path.islink(eload_dir):
-        if os.path.realpath(eload_dir) != os.path.realpath(submission_dir):
-            raise ValueError(f'{eload_dir} points to a different submission')
-        return
-
-    if os.path.lexists(eload_dir):
+        os.unlink(eload_dir)
+    elif os.path.lexists(eload_dir):
         raise FileExistsError(f'Cannot create symlink {eload_dir}: path already exists')
 
     os.symlink(submission_id, eload_dir, target_is_directory=True)
 
 
-def resolve_submission_id_and_move_eload_directories(submission_id=None, eload_id=None, source='email'):
+def resolve_submission_ids(submission_id=None, eload_id=None, *, create_if_missing=False):
     if (submission_id is None) == (eload_id is None):
         raise ValueError('Specify exactly one of submission_id or eload_id')
 
     if submission_id is not None:
         submission = fetch_submission(submission_id)
         if not submission:
-            return None
+            return None, None
+        return submission_id, submission.get('eloadId')
 
-        eload_id = submission.get('eloadId')
-    else:
-        submission_id = get_or_generate_submission_id_for_eload(eload_id, source=source)
-        if not submission_id:
-            return None
+    if create_if_missing:
+        return get_or_generate_submission_id_for_eload(eload_id), eload_id
 
-    if eload_id is not None:
+    submission = fetch_submission_from_eload(eload_id)
+    return (submission or {}).get('submissionId'), eload_id
+
+
+def resolve_submission_id_and_move_eload_directories(submission_id=None, eload_id=None):
+    submission_id, eload_id = resolve_submission_ids(submission_id=submission_id, eload_id=eload_id,)
+    if submission_id and eload_id is not None:
         move_eload_directories_and_create_symlinks(eload_id, submission_id)
-
     return submission_id
 
 

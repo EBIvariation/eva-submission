@@ -152,16 +152,18 @@ class TestEloadDirectoryCompatibility(TestCase):
         with self.assertRaises(FileNotFoundError):
             sub_cli_utils.create_eload_symlinks(self.eload_id, self.submission_id)
 
-    def test_create_eload_symlinks_rejects_wrong_symlink(self):
+    def test_create_eload_symlinks_replaces_wrong_symlink(self):
         self.create_submission_directories()
 
         wrong_submission = os.path.join(self.submissions_dir, 'wrong-submission')
         os.makedirs(wrong_submission)
 
-        os.symlink('wrong-submission', os.path.join(self.submissions_dir, self.eload_name), target_is_directory=True)
+        eload_link = os.path.join(self.submissions_dir, self.eload_name)
+        os.symlink('wrong-submission', eload_link, target_is_directory=True)
 
-        with self.assertRaises(ValueError):
-            sub_cli_utils.create_eload_symlinks(self.eload_id, self.submission_id)
+        sub_cli_utils.create_eload_symlinks(self.eload_id, self.submission_id)
+
+        self.assertEqual(os.readlink(eload_link), self.submission_id)
 
     def test_create_eload_symlinks_rejects_real_eload_directory(self):
         self.create_submission_directories()
@@ -225,13 +227,15 @@ class TestEloadDirectoryCompatibility(TestCase):
             sub_cli_utils.move_eload_directories_and_create_symlinks(self.eload_id, self.submission_id)
 
     def test_resolve_submission_id_from_eload(self):
-        with (patch.object(sub_cli_utils, 'get_or_generate_submission_id_for_eload', return_value=self.submission_id)
-              as get_submission_id,
-              patch.object(sub_cli_utils, 'move_eload_directories_and_create_symlinks') as move_directories):
+        with (patch.object(sub_cli_utils,'fetch_submission_from_eload',
+                           return_value={'submissionId': self.submission_id}) as fetch_submission,
+            patch.object(sub_cli_utils, 'get_or_generate_submission_id_for_eload') as generate_id,
+            patch.object(sub_cli_utils, 'move_eload_directories_and_create_symlinks') as move_directories):
             result = sub_cli_utils.resolve_submission_id_and_move_eload_directories(eload_id=self.eload_id)
 
         self.assertEqual(result, self.submission_id)
-        get_submission_id.assert_called_once_with(self.eload_id, source='email')
+        fetch_submission.assert_called_once_with(self.eload_id)
+        generate_id.assert_not_called()
         move_directories.assert_called_once_with(self.eload_id, self.submission_id)
 
     def test_resolve_submission_id_from_submission_id(self):
