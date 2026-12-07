@@ -73,7 +73,7 @@ def main():
     # Load the config_file from default location
     load_config()
 
-    args.submission_id = sub_cli_utils.resolve_submission_id(args.submission_id, args.eload)
+    args.submission_id = sub_cli_utils.resolve_submission_id_and_move_eload_directories(args.submission_id, args.eload)
     if not args.submission_id:
         logger.error('Could not resolve the requested submission')
         sys.exit(1)

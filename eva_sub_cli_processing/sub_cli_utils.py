@@ -166,7 +166,7 @@ def _ensure_eload_symlink(parent_dir, eload_id, submission_id):
     os.symlink(submission_id, eload_dir, target_is_directory=True)
 
 
-def resolve_submission_id(submission_id=None, eload_id=None, source='email'):
+def resolve_submission_id_and_move_eload_directories(submission_id=None, eload_id=None, source='email'):
     if (submission_id is None) == (eload_id is None):
         raise ValueError('Specify exactly one of submission_id or eload_id')
 

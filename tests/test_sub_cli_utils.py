@@ -228,7 +228,7 @@ class TestEloadDirectoryCompatibility(TestCase):
         with (patch.object(sub_cli_utils, 'get_or_generate_submission_id_for_eload', return_value=self.submission_id)
               as get_submission_id,
               patch.object(sub_cli_utils, 'move_eload_directories_and_create_symlinks') as move_directories):
-            result = sub_cli_utils.resolve_submission_id(eload_id=self.eload_id)
+            result = sub_cli_utils.resolve_submission_id_and_move_eload_directories(eload_id=self.eload_id)
 
         self.assertEqual(result, self.submission_id)
         get_submission_id.assert_called_once_with(self.eload_id, source='email')
@@ -239,7 +239,7 @@ class TestEloadDirectoryCompatibility(TestCase):
                            return_value={'submissionId': self.submission_id,
                                          'eloadId': self.eload_id}) as fetch_submission,
               patch.object(sub_cli_utils, 'move_eload_directories_and_create_symlinks') as move_directories):
-            result = sub_cli_utils.resolve_submission_id(submission_id=self.submission_id)
+            result = sub_cli_utils.resolve_submission_id_and_move_eload_directories(submission_id=self.submission_id)
 
         self.assertEqual(result, self.submission_id)
         fetch_submission.assert_called_once_with(self.submission_id)
@@ -249,7 +249,7 @@ class TestEloadDirectoryCompatibility(TestCase):
         with (patch.object(sub_cli_utils, 'fetch_submission',
                            return_value={'submissionId': self.submission_id, 'eloadId': None}),
               patch.object(sub_cli_utils, 'move_eload_directories_and_create_symlinks') as move_directories):
-            result = sub_cli_utils.resolve_submission_id(submission_id=self.submission_id)
+            result = sub_cli_utils.resolve_submission_id_and_move_eload_directories(submission_id=self.submission_id)
 
         self.assertEqual(result, self.submission_id)
         move_directories.assert_not_called()
@@ -257,14 +257,14 @@ class TestEloadDirectoryCompatibility(TestCase):
     def test_resolve_submission_returns_none_when_not_found(self):
         with (patch.object(sub_cli_utils, 'fetch_submission', return_value=None),
               patch.object(sub_cli_utils, 'move_eload_directories_and_create_symlinks') as move_directories):
-            result = sub_cli_utils.resolve_submission_id(submission_id=self.submission_id)
+            result = sub_cli_utils.resolve_submission_id_and_move_eload_directories(submission_id=self.submission_id)
 
         self.assertIsNone(result)
         move_directories.assert_not_called()
 
     def test_resolve_submission_requires_exactly_one_identifier(self):
         with self.assertRaises(ValueError):
-            sub_cli_utils.resolve_submission_id()
+            sub_cli_utils.resolve_submission_id_and_move_eload_directories()
 
         with self.assertRaises(ValueError):
-            sub_cli_utils.resolve_submission_id(submission_id=self.submission_id, eload_id=self.eload_id)
+            sub_cli_utils.resolve_submission_id_and_move_eload_directories(submission_id=self.submission_id, eload_id=self.eload_id)
