@@ -33,6 +33,8 @@ ON_HOLD = 'ON_HOLD'
 PROCESSING_STATUS = [READY_FOR_PROCESSING, FAILURE, SUCCESS, RUNNING, ON_HOLD]
 SUBMISSION_STATUS = [OPEN, UPLOADED, COMPLETED, TIMEOUT, FAILED, CANCELLED, PROCESSING]
 
+VCF_PATH_KEYS = ('submittedFile', 'brokeredFile', 'csiFile')
+
 
 def sub_ws_auth():
     return (
@@ -199,10 +201,10 @@ def update_tracking_details(submission_id, release_date=None, project_accession=
         'releaseDate': release_date,
         'projectAccession': project_accession,
         'rtLink': rt_link,
-        'metadataJsonFile': metadata_json_file,
+        'metadataJsonFile': _to_abs(metadata_json_file),
         'projectTitle': project_title,
         'projectTaxonomies': project_taxonomies,
-        'analyses': analyses
+        'analyses': _absolutise_analyses(analyses)
     }
     body = {key: value for key, value in candidates.items() if value}
 
@@ -213,6 +215,25 @@ def update_tracking_details(submission_id, release_date=None, project_accession=
             logger.warning(f'Could not update submission tracking details for {submission_id}. Error {e}')
     else:
         logger.info(f'No submission tracking details to update for {submission_id}')
+
+
+def _to_abs(path):
+    return os.path.realpath(path) if path else path
+
+
+def _absolutise_analyses(analyses):
+    if not analyses:
+        return analyses
+    result = []
+    for analysis in analyses:
+        analysis = dict(analysis)
+        if analysis.get('vcfs'):
+            analysis['vcfs'] = [
+                {k: (_to_abs(v) if k in VCF_PATH_KEYS else v) for k, v in vcf.items()}
+                for vcf in analysis['vcfs']
+            ]
+        result.append(analysis)
+    return result
 
 
 def get_processing_state(submission_id):
