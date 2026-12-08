@@ -176,12 +176,12 @@ def resolve_submission_ids(submission_id=None, eload_id=None, *, create_if_missi
     if create_if_missing:
         return get_or_generate_submission_id_for_eload(eload_id), eload_id
 
-    submission = fetch_submission_from_eload(eload_id)
-    return (submission or {}).get('submissionId'), eload_id
+    submission_obj = fetch_submission_from_eload(eload_id)
+    return (submission_obj or {}).get('submissionId'), eload_id
 
 
 def resolve_submission_id_and_move_eload_directories(submission_id=None, eload_id=None):
-    submission_id, eload_id = resolve_submission_ids(submission_id=submission_id, eload_id=eload_id,)
+    submission_id, eload_id = resolve_submission_ids(submission_id=submission_id, eload_id=eload_id)
     if submission_id and eload_id is not None:
         move_eload_directories_and_create_symlinks(eload_id, submission_id)
     return submission_id
