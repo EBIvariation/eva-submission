@@ -21,15 +21,19 @@ from argparse import ArgumentParser
 from ebi_eva_common_pyutils.logger import logging_config as log_cfg
 
 from eva_sub_cli_processing import sub_cli_utils
-from eva_submission.submission_validation import SubmissionValidation
 from eva_submission.submission_config import load_config
+from eva_submission.submission_validation import SubmissionValidation
 
 logger = log_cfg.get_logger(__name__)
 
 
 def main():
     argparse = ArgumentParser(description='Validate a Submission by checking the data and metadata format and semantics.')
-    argparse.add_argument('--submission_id', required=True, type=str, help='Submission ID of the submission')
+
+    target = argparse.add_mutually_exclusive_group(required=True)
+    target.add_argument('--submission_id', type=str, help='Submission ID of the submission')
+    target.add_argument('--eload', type=int, help='The ELOAD number for the submission')
+
     argparse.add_argument('--validation_tasks', required=False, type=str, nargs='+',
                           default=SubmissionValidation.all_validation_tasks, choices=SubmissionValidation.all_validation_tasks,
                           help='task or set of tasks to perform during validation')
@@ -60,9 +64,9 @@ def main():
     # Load the config_file from default location
     load_config()
 
-    submission = sub_cli_utils.fetch_submission(args.submission_id)
-    if not submission:
-        logger.error(f'Submission {args.submission_id} not found')
+    args.submission_id = sub_cli_utils.resolve_submission_id_and_move_eload_directories(args.submission_id, args.eload)
+    if not args.submission_id:
+        logger.error('Could not resolve the requested submission')
         sys.exit(1)
 
     with SubmissionValidation(args.submission_id, nextflow_config=args.nextflow_config) as submission_validation:

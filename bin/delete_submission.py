@@ -20,16 +20,20 @@ from argparse import ArgumentParser
 
 from ebi_eva_common_pyutils.logger import logging_config as log_cfg
 
-from eva_sub_cli_processing.sub_cli_utils import fetch_submission
-from eva_submission.submission_deletion import SubmissionDeletion
+from eva_sub_cli_processing import sub_cli_utils
 from eva_submission.submission_config import load_config
+from eva_submission.submission_deletion import SubmissionDeletion
 
 logger = log_cfg.get_logger(__name__)
 
 
 def main():
     argparse = ArgumentParser(description='Delete/Archive submission')
-    argparse.add_argument('--submission_id', required=True, type=str, help='Submission ID of the submission')
+
+    target = argparse.add_mutually_exclusive_group(required=True)
+    target.add_argument('--submission_id', type=str, help='Submission ID of the submission')
+    target.add_argument('--eload', type=int, help='The ELOAD number for the submission')
+
     argparse.add_argument('--ftp_box', required=False, type=int, choices=range(1, 21), default=None,
                           help='box number where the data has been uploaded')
     argparse.add_argument('--submitter', required=False, type=str, help='the name of the directory for the submitter')
@@ -47,9 +51,9 @@ def main():
     # Load the config_file from default location
     load_config()
 
-    submission = fetch_submission(args.submission_id)
-    if not submission:
-        logger.error(f'Submission {args.submission_id} not found')
+    args.submission_id = sub_cli_utils.resolve_submission_id_and_move_eload_directories(args.submission_id, args.eload)
+    if not args.submission_id:
+        logger.error('Could not resolve the requested submission')
         sys.exit(1)
 
     # Do NOT use context manager to ensure the Submission object does not rewrite the config after deletion!
