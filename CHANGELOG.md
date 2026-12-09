@@ -4,7 +4,7 @@ Changelog for eva-submission
 ## 1.24.1 (unreleased)
 ----------------------
 
-- Nothing changed yet.
+- genome_downloader.py downloads RefSeq (GCF) assemblies when `--allow_refseq` is set
 
 ## 1.24.0 (2026-10-26)
 ----------------------
