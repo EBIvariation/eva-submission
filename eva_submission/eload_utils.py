@@ -34,7 +34,8 @@ logger = log_cfg.get_logger(__name__)
 
 def get_reference_fasta_and_report(species_name, reference_accession, output_directory=None, overwrite=False, genbank_only=True):
     output_directory = output_directory or cfg.query('genome_downloader', 'output_directory')
-    if NCBIAssembly.is_genbank_accession_format(reference_accession):
+    if NCBIAssembly.is_assembly_accession_format(reference_accession):
+        # A RefSeq (GCF) assembly is only accepted with genbank_only=False: NCBIAssembly raises otherwise
         assembly = NCBIAssembly(
             reference_accession, species_name, output_directory,
             eutils_api_key=cfg.get('eutils_api_key'), genbank_only=genbank_only

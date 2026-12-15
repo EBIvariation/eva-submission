@@ -9,7 +9,8 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from eva_submission.eload_utils import check_existing_project_in_ena, detect_vcf_aggregation, \
-    check_project_exists_in_evapro, create_assembly_report_from_fasta, get_hold_date_from_ena
+    check_project_exists_in_evapro, create_assembly_report_from_fasta, get_hold_date_from_ena, \
+    get_reference_fasta_and_report
 from eva_submission.evapro.table import metadata, Project
 from eva_submission.submission_config import load_config
 
@@ -118,3 +119,13 @@ class TestEloadUtils(TestCase):
                 patch('eva_submission.eload_utils.download_xml_from_ena', return_value=expected_project_xml_public_as_ET):
             hold_date = get_hold_date_from_ena(project_accession='PRJEB13088', project_alias='Anopheles 16 genomes project - Anopheles epiroticus variant calls')
             assert hold_date == datetime.strptime('2016-03-17', '%Y-%m-%d')
+
+    def test_get_reference_fasta_and_report_for_refseq_assembly(self):
+        with patch('eva_submission.eload_utils.NCBIAssembly.download_or_construct') as m_download:
+            fasta, report = get_reference_fasta_and_report('Homo sapiens', 'GCF_000001405.13', 'reference_dir',
+                                                           genbank_only=False)
+        m_download.assert_called_once_with(overwrite=False)
+        assembly_dir = os.path.join('reference_dir', 'homo_sapiens', 'GCF_000001405.13')
+        assert fasta == os.path.join(assembly_dir, 'GCF_000001405.13.fa')
+        assert report == os.path.join(assembly_dir, 'GCF_000001405.13_assembly_report.txt')
+        shutil.rmtree('reference_dir')
