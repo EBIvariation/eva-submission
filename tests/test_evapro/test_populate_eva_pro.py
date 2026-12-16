@@ -9,7 +9,7 @@ from sqlalchemy import create_engine, select
 
 from eva_submission.evapro.populate_evapro import EvaProjectLoader
 from eva_submission.evapro.table import metadata, SampleInFile, Project, Analysis, Submission, LinkedProject, Platform, \
-    Taxonomy, ProjectSampleTemp1, BrowsableFile, File, ClusteredVariantUpdate
+    Taxonomy, ProjectSampleTemp1, BrowsableFile, File, ClusteredVariantUpdate, Sample
 from eva_submission.submission_config import load_config
 
 
@@ -485,3 +485,48 @@ class TestEvaProjectLoader(TestCase):
         assert clustering_update_obj.assembly_accession == 'assembly'
         assert clustering_update_obj.source == 'source'
         assert clustering_update_obj.ingestion_time == now
+
+    def _seed_samples(self):
+        project = Project(project_accession='PRJEB1', center_name='center', scope='single isolate',
+                          material='DNA', type='Other')
+        other_project = Project(project_accession='PRJEB2', center_name='center', scope='single isolate',
+                                material='DNA', type='Other')
+        analyses = [Analysis(analysis_accession=f'ERZ{i}', title='title', alias='alias') for i in range(3)]
+        project.analyses.extend(analyses[:2])
+        other_project.analyses.append(analyses[2])
+        files = []
+        for i, analysis in enumerate(analyses):
+            file_obj = File(filename=f'file{i}.vcf.gz', file_md5=f'md5{i}', file_type='VCF', file_class='submitted',
+                            file_version=1, is_current=1)
+            analysis.files.append(file_obj)
+            files.append(file_obj)
+        samples = {acc: Sample(biosample_accession=acc, ena_accession=acc.replace('SAMEA', 'ERS'))
+                   for acc in ('SAMEA1', 'SAMEA2', 'SAMEA3', 'SAMEA4')}
+        for file_obj, name_in_file, accession in [
+            (files[0], 'sample_A', 'SAMEA1'),
+            (files[1], 'sample_A', 'SAMEA1'),  # Same sample in two analyses
+            (files[0], 'sample_B', 'SAMEA2'),
+            (files[0], 'sample_C', 'SAMEA3'),
+            (files[1], 'sample_C', 'SAMEA4'),  # Same name for different samples
+            (files[2], 'sample_D', 'SAMEA4'),  # Sample in another project
+        ]:
+            sample_in_file = SampleInFile(name_in_file=name_in_file)
+            sample_in_file.sample = samples[accession]
+            sample_in_file.file = file_obj
+        self.loader.eva_session.add_all([project, other_project])
+        self.loader.eva_session.commit()
+
+    def test_get_sample_accessions_for_names(self):
+        engine = create_engine("sqlite+pysqlite:///:memory:", future=True)
+        with self.patch_evapro_engine(engine):
+            self._seed_samples()
+            assert self.loader.get_sample_accessions_for_names('PRJEB1', ['sample_A', 'sample_B']) == {
+                'sample_A': 'SAMEA1', 'sample_B': 'SAMEA2'
+            }
+            # sample_D is not in PRJEB1
+            with pytest.raises(ValueError, match='not found in project PRJEB1: sample_D'):
+                self.loader.get_sample_accessions_for_names('PRJEB1', ['sample_A', 'sample_D'])
+            # sample_C is associated with two different BioSamples
+            with pytest.raises(ValueError, match=r'more than one BioSample .*sample_C \(SAMEA3, SAMEA4\)'):
+                self.loader.get_sample_accessions_for_names('PRJEB1', ['sample_C'])
+            assert self.loader.get_sample_accessions_for_names('PRJEB2', ['sample_D']) == {'sample_D': 'SAMEA4'}

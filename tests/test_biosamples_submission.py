@@ -2,7 +2,7 @@ import copy
 import os
 from copy import deepcopy
 from unittest import TestCase
-from unittest.mock import patch
+from unittest.mock import patch, PropertyMock
 
 import pytest
 import yaml
@@ -12,7 +12,7 @@ from ebi_eva_common_pyutils.biosamples_communicators import HALCommunicator, Web
 from eva_submission import ROOT_DIR
 from eva_submission.biosample_submission import biosamples_submitters
 from eva_submission.biosample_submission.biosamples_submitters import BioSamplesSubmitter, SampleMetadataSubmitter, \
-    SampleReferenceSubmitter, SampleJSONSubmitter, get_biosample_characteristics
+    SampleReferenceSubmitter, SampleJSONSubmitter, get_biosample_characteristics, SampleAttributeSubmitter
 
 
 class BSDTestCase(TestCase):
@@ -490,3 +490,60 @@ class TestSampleJSONSubmitter(BSDTestCase):
         bio_sample_object = {'bioSampleObject': { "characteristics": { 'taxId':  [{'text': '1'}, {'text': '2'}, {'text': '3'}] } } }
         assert get_biosample_characteristics(bio_sample_object, 'taxId') == ['1', '2', '3']
 
+
+
+class TestSampleAttributeSubmitter(BSDTestCase):
+    existing_sample = {
+        'accession': 'SAME1234567',
+        'name': 'Sample1',
+        'webinSubmissionAccountId': 'Webin-1',
+        'characteristics': {
+            'description': [{'text': 'Sample 1'}],
+            'collection date': [{'text': '2020-01-01'}],
+            'geographic location (country and/or sea)': [{'text': 'France'}],
+        },
+        'release': '2020-07-06T19:09:29.090Z'
+    }
+
+    def _get_fake_sample(self, accession, include_curation=False):
+        return copy.deepcopy(self.existing_sample)
+
+    def test_convert_metadata(self):
+        submitter = SampleAttributeSubmitter(
+            [('sample_A', 'SAME1234567', {'breed': 'Angus'}), (None, 'SAME1234568', {'sex': 'male'})]
+        )
+        assert list(submitter._convert_metadata()) == [
+            ({'accession': 'SAME1234567',
+              'characteristics': {'breed': [{'text': 'Angus'}], 'last_updated_by': [{'text': 'EVA'}]}},
+             'sample_A', 'SAME1234567'),
+            ({'accession': 'SAME1234568',
+              'characteristics': {'sex': [{'text': 'male'}], 'last_updated_by': [{'text': 'EVA'}]}},
+             'SAME1234568', 'SAME1234568'),
+        ]
+
+    def test_overwrite_keeps_existing_attributes(self):
+        submitter = SampleAttributeSubmitter([('sample_A', 'SAME1234567', {'breed': 'Angus'})],
+                                             submit_type=('overwrite',))
+        with patch.object(BioSamplesSubmitter, '_get_existing_sample', side_effect=self._get_fake_sample), \
+                patch.object(WebinHALCommunicator, 'communicator_attributes', new_callable=PropertyMock,
+                             return_value={'webinSubmissionAccountId': 'Webin-1'}), \
+                patch.object(WebinHALCommunicator, 'follows_link', return_value=self.existing_sample) as m_follows_link:
+            assert submitter.submit_to_bioSamples() == {'sample_A': 'SAME1234567'}
+        expected_sample = copy.deepcopy(self.existing_sample)
+        expected_sample['characteristics']['breed'] = [{'text': 'Angus'}]
+        expected_sample['characteristics']['last_updated_by'] = [{'text': 'EVA'}]
+        m_follows_link.assert_any_call('samples', method='PUT', join_url='SAME1234567', json=expected_sample)
+
+    def test_curate_only_adds_new_attributes(self):
+        submitter = SampleAttributeSubmitter([(None, 'SAME1234567', {'breed': 'Angus'})], submit_type=('curate',))
+        with patch.object(BioSamplesSubmitter, '_get_existing_sample', side_effect=self._get_fake_sample), \
+                patch.object(WebinHALCommunicator, 'follows_link') as m_follows_link:
+            assert submitter.submit_to_bioSamples() == {'SAME1234567': 'SAME1234567'}
+        curation_calls = [c for c in m_follows_link.call_args_list if c.kwargs.get('join_url', '').endswith('curationlinks')]
+        assert len(curation_calls) == 1
+        curation = curation_calls[0].kwargs['json']['curation']
+        assert curation['attributesPre'] == []
+        assert sorted(curation['attributesPost'], key=lambda a: a['type']) == [
+            {'type': 'breed', 'value': 'Angus'},
+            {'type': 'last_updated_by', 'value': 'EVA'},
+        ]

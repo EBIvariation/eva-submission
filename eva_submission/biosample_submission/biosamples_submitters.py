@@ -663,3 +663,38 @@ class SampleReferenceSubmitter(SampleSubmitter):
                 ]
             yield sample_json, sample_json.get('name'), sample_accession
 
+
+
+class SampleAttributeSubmitter(SampleSubmitter):
+    """
+    Class that adds or modifies attributes (characteristics) of existing BioSamples.
+    It only provides the accession and the attributes to modify so that the existing content of the BioSamples is
+    preserved when using overwrite, curate or derive.
+    """
+
+    def __init__(self, sample_name_accession_and_attributes, submit_type=('curate',)):
+        """
+        :param sample_name_accession_and_attributes: list of tuples containing (sample name or None, BioSample
+                                                     accession, dict of attribute name to attribute value)
+        """
+        super().__init__(submit_type=submit_type)
+        self.sample_name_accession_and_attributes = sample_name_accession_and_attributes
+
+    def _convert_metadata(self):
+        for sample_name, sample_accession, attributes in self.sample_name_accession_and_attributes:
+            characteristics = {attribute: [{'text': value}] for attribute, value in attributes.items()}
+            # Custom attributes added to all the BioSample we create/modify
+            characteristics[LAST_UPDATED_BY_PROP] = [{'text': 'EVA'}]
+            bsd_sample_entry = {ACCESSION_PROP: sample_accession, CHARACTERISTICS_PROP: characteristics}
+            # The curate action does not return the sample name so use the accession when no name is provided
+            yield bsd_sample_entry, sample_name or sample_accession, sample_accession
+
+    def check_submit_done(self):
+        return False
+
+    def already_submitted_sample_names_to_accessions(self):
+        return {}
+
+    def all_sample_names(self):
+        return [sample_name or sample_accession
+                for sample_name, sample_accession, _ in self.sample_name_accession_and_attributes]

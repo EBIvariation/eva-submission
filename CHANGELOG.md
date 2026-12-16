@@ -5,6 +5,7 @@ Changelog for eva-submission
 ----------------------
 
 - genome_downloader.py downloads RefSeq (GCF) assemblies when `--allow_refseq` is set
+- modify_existing_sample.py accepts a CSV file to add attributes to existing BioSamples identified by accession or by sample name in a project
 
 ## 1.24.0 (2026-10-26)
 ----------------------

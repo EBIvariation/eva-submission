@@ -1,8 +1,12 @@
 import json
 import os
+import shutil
+import tempfile
 from unittest import TestCase
+from unittest.mock import patch
 
-from bin.modify_existing_sample import XlsxExistingSampleParser
+from bin.modify_existing_sample import XlsxExistingSampleParser, parse_sample_attribute_csv, resolve_accessions
+from eva_submission.evapro.populate_evapro import EvaProjectLoader
 from eva_submission.biosample_submission.biosamples_submitters import SampleJSONSubmitter
 from eva_submission.eload_utils import convert_spreadsheet_to_json
 
@@ -56,3 +60,64 @@ class TestModifyExistingSample(TestCase):
             source_sample_json, sample_name_from_metadata, sample_accession = next(sample_submitter._convert_metadata())
             assert source_sample_json['accession'] == 'SAMEA000000000'
             assert sample_accession is None
+
+
+class TestModifyExistingSampleFromCsv(TestCase):
+
+    def setUp(self):
+        self.tmp_dir = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp_dir)
+
+    def _write_csv(self, content):
+        csv_path = os.path.join(self.tmp_dir, 'samples.csv')
+        with open(csv_path, 'w') as open_file:
+            open_file.write(content)
+        return csv_path
+
+    def test_parse_csv_with_accessions(self):
+        csv_path = self._write_csv(
+            'sample_accession,sex,breed\n'
+            'SAMEA0000001,male,Angus\n'
+            'SAMEA0000002, female ,\n'
+        )
+        id_type, rows = parse_sample_attribute_csv(csv_path)
+        assert id_type == 'sample_accession'
+        assert rows == [
+            ('SAMEA0000001', {'sex': 'male', 'breed': 'Angus'}),
+            ('SAMEA0000002', {'sex': 'female'}),
+        ]
+        assert resolve_accessions(id_type, rows) == [
+            (None, 'SAMEA0000001', {'sex': 'male', 'breed': 'Angus'}),
+            (None, 'SAMEA0000002', {'sex': 'female'}),
+        ]
+
+    def test_parse_csv_with_names(self):
+        csv_path = self._write_csv('breed,sample_name\nAngus,sample_A\n')
+        id_type, rows = parse_sample_attribute_csv(csv_path)
+        assert id_type == 'sample_name'
+        assert rows == [('sample_A', {'breed': 'Angus'})]
+        with patch.object(EvaProjectLoader, 'get_sample_accessions_for_names',
+                          return_value={'sample_A': 'SAMEA0000001'}) as m_get_accessions:
+            assert resolve_accessions(id_type, rows, 'PRJEB1') == [('sample_A', 'SAMEA0000001', {'breed': 'Angus'})]
+            m_get_accessions.assert_called_once_with('PRJEB1', ['sample_A'])
+
+    def test_resolve_names_requires_project(self):
+        with self.assertRaises(ValueError):
+            resolve_accessions('sample_name', [('sample_A', {'breed': 'Angus'})])
+
+    def test_parse_csv_without_identifier(self):
+        csv_path = self._write_csv('name,breed\nsample_A,Angus\n')
+        with self.assertRaises(ValueError):
+            parse_sample_attribute_csv(csv_path)
+
+    def test_parse_csv_with_two_identifiers(self):
+        csv_path = self._write_csv('sample_name,sample_accession,breed\nsample_A,SAMEA0000001,Angus\n')
+        with self.assertRaises(ValueError):
+            parse_sample_attribute_csv(csv_path)
+
+    def test_parse_csv_with_duplicated_sample(self):
+        csv_path = self._write_csv('sample_name,breed\nsample_A,Angus\nsample_A,Hereford\n')
+        with self.assertRaises(ValueError):
+            parse_sample_attribute_csv(csv_path)
