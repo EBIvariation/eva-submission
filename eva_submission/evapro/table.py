@@ -3,8 +3,11 @@ from sqlalchemy import BigInteger, Boolean, CHAR, Column, Date, DateTime, Foreig
     Integer, SmallInteger, String, Table, Text, UniqueConstraint, text, func, Sequence
 from sqlalchemy.orm import declarative_base, relationship
 
+from eva_submission.evapro.views import register_views
+
 Base = declarative_base()
 metadata = Base.metadata
+
 
 class Dbxref(Base):
     __tablename__ = 'dbxref'
@@ -22,6 +25,7 @@ class Dbxref(Base):
 
     samples = relationship('Sample', secondary='sample_dbxref')
 
+
 class EvaReferencedSequence(Base):
     __tablename__ = 'eva_referenced_sequence'
     __table_args__ = {'comment': 'Sequences referenced by EVA '}
@@ -38,7 +42,6 @@ class EvaSubmissionStatusCv(Base):
     eva_submission_status_id = Column(Integer, primary_key=True)
     submission_status = Column(String(500), nullable=False)
     description = Column(String(1000))
-
 
 
 class ExperimentType(Base):
@@ -77,6 +80,7 @@ class Platform(Base):
     platform = Column(String(4000), nullable=False)
     manufacturer = Column(String(100))
 
+
 class Project(Base):
     __tablename__ = 'project'
     __table_args__ = {'comment': 'Table storing the project details (project as assigned by ENA'}
@@ -108,6 +112,7 @@ class Project(Base):
     taxonomies = relationship('Taxonomy', secondary='project_taxonomy', back_populates='projects')
     analyses = relationship('Analysis', secondary='project_analysis', back_populates='projects')
 
+
 class ProjectEnaSubmission(Base):
     __tablename__ = 'project_ena_submission'
     __table_args__ = {'comment': 'Links the project with the submission'}
@@ -121,8 +126,10 @@ class ProjectEvaSubmission(Base):
 
     project_accession = Column(String(25), primary_key=True, nullable=False)
     old_ticket_id = Column(Integer, primary_key=True, nullable=False)
+    eload_id = Column(Integer)
+    old_eva_submission_id = Column(Integer)
     submission_id = Column(String(36))
-    old_eva_submission_id = Column(String(36))
+
 
 class Sampleset(Base):
     __tablename__ = 'sampleset'
@@ -221,6 +228,7 @@ class File(Base):
     samples = relationship('SampleInFile', back_populates='file')
     analyses = relationship('Analysis', secondary='analysis_file', back_populates='files')
 
+
 class ProjectDbxref(Base):
     __tablename__ = 'project_dbxref'
     __table_args__ = {'comment': 'Table linking project to a database '}
@@ -238,7 +246,6 @@ class ProjectTaxonomy(Base):
     project_accession = Column(ForeignKey('project.project_accession', match='FULL'), primary_key=True, nullable=False,
                                index=True)
     taxonomy_id = Column(ForeignKey('taxonomy.taxonomy_id', match='FULL'), primary_key=True, nullable=False, index=True)
-
 
 
 t_project_url_link = Table(
@@ -263,7 +270,7 @@ class Sample(Base):
 class SampleInFile(Base):
     __tablename__ = 'file_sample'
     __table_args__ = {'comment': 'Links sample to a file'}
-    file_id = Column( ForeignKey('file.file_id', match='FULL'), primary_key=True, nullable=False, index=True)
+    file_id = Column(ForeignKey('file.file_id', match='FULL'), primary_key=True, nullable=False, index=True)
     sample_id = Column(ForeignKey('sample.sample_id', match='FULL'), primary_key=True, nullable=False, index=True)
     name_in_file = Column(String(250), nullable=False)
     sample = relationship("Sample", back_populates="files")
@@ -344,12 +351,14 @@ class CustomAssembly(Base):
 
     assembly_set = relationship('AssemblySet', uselist=False)
 
+
 t_sample_dbxref = Table(
     'sample_dbxref', metadata,
     Column('sample_id', ForeignKey('sample.sample_id'), primary_key=True, nullable=False, index=True),
     Column('dbxref_id', ForeignKey('dbxref.dbxref_id'), primary_key=True, nullable=False, index=True),
     comment='Links SAMPLE to a DBXREF(s)'
 )
+
 
 class AnalysisExperiment(Base):
     __tablename__ = 'analysis_experiment'
@@ -423,33 +432,33 @@ t_project_analysis = Table(
     comment='Table assigning an ENA Analysis object to a project'
 )
 
-# MATERIALIZED VIEW
+t_project_counts = Table(
+    'project_counts', metadata,
+    Column('project_accession', String, nullable=True),
+    Column('etl_count', BigInteger, nullable=True),
+    Column('estimate_count', BigInteger, nullable=True)
+)
 
-t_study_browser = Table(
-    'study_browser', metadata,
-    Column('project_accession', String(45)),
-    Column('study_id', BigInteger),
-    Column('project_title', Text),
-    Column('description', String),
-    Column('tax_id', Text),
-    Column('common_name', Text),
-    Column('scientific_name', Text),
-    Column('source_type', String),
-    Column('study_type', String),
-    Column('variant_count', BigInteger),
-    Column('samples', Integer),
-    Column('center', String),
-    Column('scope', String),
-    Column('material', String),
-    Column('publications', Text),
-    Column('associated_projects', Text),
-    Column('experiment_type', Text),
-    Column('experiment_type_abbreviation', Text),
-    Column('assembly_accession', Text),
-    Column('assembly_name', Text),
-    Column('platform', Text),
-    Column('resource', String),
-    Column('browsable', Boolean)
+t_project_resource = Table(
+    'project_resource', metadata,
+    Column('project_accession', String, nullable=True),
+    Column('resource', String, nullable=True)
+)
+
+t_experiment_cv = Table(
+    'experiment_cv', metadata,
+    Column('experiment_type', String, primary_key=True, nullable=False),
+    comment='The Experiment Type CV from the Analysis XSD',
+)
+
+t_display_experiment_type = Table(
+    'display_experiment_type', metadata,
+    Column(
+        'experiment_type', String,
+        ForeignKey('experiment_cv.experiment_type'),
+        nullable=True,
+    ),
+    Column('display_type', String, nullable=True)
 )
 
 
@@ -458,8 +467,10 @@ class ClusteredVariantUpdate(Base):
     __table_args__ = {'comment': 'Table storing addition to the submitted or clustered accession'}
 
     clustered_update_id = Column(Integer, primary_key=True, autoincrement=True)
-    taxonomy_id = Column(Integer,  nullable=False)
-    assembly_accession= Column(String, nullable=False)
+    taxonomy_id = Column(Integer, nullable=False)
+    assembly_accession = Column(String, nullable=False)
     source = Column(Text, nullable=False)
     ingestion_time = Column(DateTime(True))
 
+
+register_views(metadata)

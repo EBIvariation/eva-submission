@@ -608,6 +608,8 @@ class EvaProjectLoader(AppLogger):
         if result:
             project_eva_submission_obj = result.ProjectEvaSubmission
         else:
+            # Study browser view actually joins to EvaSubmission using old_ticket_id=eva_submission_id, hence we need to
+            # continue assigning it here
             project_eva_submission_obj = ProjectEvaSubmission(project_accession=project_obj.project_accession,
                                                               old_ticket_id=submission_id, submission_id=submission_id)
             self.eva_session.add(project_eva_submission_obj)
