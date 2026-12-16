@@ -80,12 +80,12 @@ class TestEloadIngestion(TestCase):
         self.original_cfg = deepcopy(self.eload.submission_cfg.content)
 
     def tearDown(self):
-        for proj_dir_name in project_dirs.values():
+        for proj_dir_name in list(project_dirs.values()) + ['nextflow_dir', 'nextflow_dir1', 'nextflow_dir2']:
             proj_dir_path = os.path.join(self.eload.submission_dir, proj_dir_name)
             if os.path.exists(proj_dir_path):
                 shutil.rmtree(proj_dir_path)
         ingest_files = ['vcf_files_to_ingest.csv', 'accession_and_load_params.yaml', 'accession_import.properties',
-                        'remap_and_cluster_params.yaml', 'variant_load.properties']
+                        'remap_and_cluster_params.yaml', 'variant_load.properties', 'workflow_params.yaml']
         for ingest_file_name in ingest_files:
             ingest_file_path = os.path.join(self.eload.submission_dir, ingest_file_name)
             if os.path.exists(ingest_file_path):
@@ -646,8 +646,7 @@ class TestEloadIngestion(TestCase):
         p_cr, p_cmd, p_rm = self._patch_pre_run_nextflow()
         workflow_name = 'workflow'
         param_values = {'key': 'value'}
-        self.eload.project_dir = os.path.join(self.resources_folder, 'projects', 'PRJEB12345')
-        os.makedirs(self.eload.project_dir, exist_ok=True)
+        self.eload.project_dir = self.eload.submission_dir
         tasks = ['task1']
         with p_cr, p_cmd as m_run_command, p_rm:
             self.eload.run_nextflow(workflow_name, param_values, resume=False, tasks=tasks)
@@ -658,7 +657,7 @@ class TestEloadIngestion(TestCase):
         p_cr, p_cmd, p_rm = self._patch_pre_run_nextflow()
         workflow_name = 'workflow'
         param_values = {'key': 'value'}
-        self.eload.project_dir = os.path.join(self.resources_folder, 'projects', 'PRJEB12345')
+        self.eload.project_dir = self.eload.submission_dir
         nextflow_dir = os.path.join(self.eload.project_dir, 'nextflow_dir')
         os.makedirs(nextflow_dir, exist_ok=True)
         tasks = ['task1', 'task2']
@@ -675,8 +674,7 @@ class TestEloadIngestion(TestCase):
         p_cr, p_cmd, p_rm = self._patch_pre_run_nextflow()
         workflow_name = 'workflow'
         param_values = {'key': 'value'}
-        self.eload.project_dir = os.path.join(self.resources_folder, 'projects', 'PRJEB12345')
-        os.makedirs(self.eload.project_dir, exist_ok=True)
+        self.eload.project_dir = self.eload.submission_dir
         nextflow_dir1 = os.path.join(self.eload.project_dir, 'nextflow_dir1')
         nextflow_dir2 = os.path.join(self.eload.project_dir, 'nextflow_dir2')
         os.makedirs(nextflow_dir1, exist_ok=True)
@@ -689,4 +687,3 @@ class TestEloadIngestion(TestCase):
             # Cannot reuse the existing nextflow_dir1 or nextflow_dir2 because they are not compatible
             self._post_run_nextflow_assert(m_run_command, workflow_name, work_dir='work_dir', resume=True,
                                            task_performed=tasks, task_completed=tasks)
-

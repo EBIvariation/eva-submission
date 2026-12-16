@@ -25,6 +25,7 @@ class TestEloadBacklog(TestCase):
 
     def tearDown(self):
         for f in [
+            os.path.join(self.eload._get_dir('metadata'), 'backlog_metadata.json'),
             os.path.join(self.eload._get_dir('ena'), 'IRIS_313-8755.snp.vcf.gz.tbi'),
             os.path.join(self.eload._get_dir('vcf'), 'IRIS_313-8755.snp.vcf.gz.tbi')
         ]:
