@@ -28,6 +28,20 @@ CREATE TABLE eva_submission_status_cv (
 	PRIMARY KEY (eva_submission_status_id)
 );
 
+INSERT INTO eva_submission_status_cv (eva_submission_status_id, submission_status, description)
+VALUES (-1,'Submission Private','The submission is private at EVA (e.g. hide parent project)'),
+       (0,'Submission Defined','A submission has been initiated, but not files yet received'),
+       (1,'Files Received','EVA has receieved the submission files'),
+       (2,'VCF File Valid','The VCF files are technically valid'),
+       (3,'Meta-data Valid','The required meta-data is complete and correct'),
+       (4,'ENA Project Accession Assigned','A project accession has be assigned by ENA'),
+       (5,'File submitted to ENA','The VCF files have been submitted to ENA'),
+       (6,'ENA Submission Complete','The ENA submission is complete'),
+       (7,'EVA Processing Started','The files have started to be processed by EVA'),
+       (8,'EVA Processing Complete','The files have completed processing by EVA'),
+       (9,'Mongo Loading Started','The data is loading to MongoDB'),
+       (10,'Submission Live','The submission is live and public at EVA');
+
 CREATE TABLE experiment_type (
 	experiment_type_id SERIAL NOT NULL,
 	experiment_type VARCHAR(45) NOT NULL,
@@ -44,6 +58,15 @@ CREATE TABLE file_class_cv (
 );
 
 COMMENT ON TABLE file_class_cv IS 'List of the file classes EVA stores';
+
+INSERT INTO evapro.file_class_cv (file_class_id, file_class)
+VALUES (1, 'submitted');
+INSERT INTO evapro.file_class_cv (file_class_id, file_class)
+VALUES (2, 'eva_brokered');
+INSERT INTO evapro.file_class_cv (file_class_id, file_class)
+VALUES (3, 'eva_value_added');
+INSERT INTO evapro.file_class_cv (file_class_id, file_class)
+VALUES (4, 'fixed_for_eva');
 
 CREATE TABLE linked_project (
 	linked_project_id SERIAL NOT NULL,
