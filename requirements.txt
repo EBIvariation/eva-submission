@@ -14,3 +14,4 @@ retry
 packaging
 oracledb
 sqlalchemy
+alembic>=1.11
