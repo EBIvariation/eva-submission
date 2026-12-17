@@ -141,7 +141,8 @@ def convert_ncbi_to_ebi_sample(biosample):
         'INSDC status': status.get('status') if status is not None else None,
         'NCBI submission model': _text(biosample, 'Models/Model'),
         'NCBI submission package': _text(biosample, 'Package'),
-        SRA_ACCESSION_PROP: sra_accession,
+        # BioSamples rejects new samples that contain an SRA accession ("SRA accession" is auto-generated)
+        # so the SRA accession of the NCBI sample is only kept as a secondary accession
         'INSDC secondary accession': sra_accession,
     }
     for key, value in metadata.items():
@@ -168,6 +169,9 @@ def convert_ncbi_to_ebi_sample(biosample):
         characteristics['geographic location (country and/or sea)'] = _characteristic(_ena_value(country))
         if region and region.strip() and 'geographic location (region and locality)' not in characteristics:
             characteristics['geographic location (region and locality)'] = _characteristic(region.strip())
+
+    # Make sure that no attribute provides an SRA accession either
+    characteristics.pop(SRA_ACCESSION_PROP, None)
 
     # Tracking of the original sample
     characteristics[COPIED_FROM_PROP] = _characteristic(accession)

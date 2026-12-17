@@ -52,7 +52,8 @@ class TestConvertNcbiToEbiSample(TestCase):
         assert characteristics['INSDC status'] == [{'text': 'live'}]
         assert characteristics['NCBI submission model'] == [{'text': 'Model organism or animal'}]
         assert characteristics['NCBI submission package'] == [{'text': 'Model.organism.animal.1.0'}]
-        assert characteristics['SRA accession'] == [{'text': 'SRS11866023'}]
+        # BioSamples refuses new samples with an SRA accession: only kept as secondary accession
+        assert 'SRA accession' not in characteristics
         assert characteristics['INSDC secondary accession'] == [{'text': 'SRS11866023'}]
         assert 'External Id' not in characteristics
         # Original attributes are kept, including the ones without harmonized name
