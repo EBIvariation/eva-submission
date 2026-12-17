@@ -5,6 +5,8 @@ Changelog for eva-submission
 ----------------------
 
 - genome_downloader.py downloads RefSeq (GCF) assemblies when `--allow_refseq` is set
+- modify_existing_sample.py accepts a CSV file to add attributes to existing BioSamples identified by accession or by sample name in a project
+- New copy_ncbi_samples.py copies NCBI BioSamples that are not mirrored in EBI BioSamples into new EBI BioSamples, keeping all their properties and recording the NCBI accession in a "copied from" property
 
 ## 1.24.0 (2026-10-26)
 ----------------------

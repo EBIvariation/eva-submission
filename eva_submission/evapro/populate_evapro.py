@@ -1,6 +1,7 @@
 import datetime
 import os
 import re
+from collections import defaultdict
 from functools import cached_property
 
 from ebi_eva_common_pyutils.assembly_utils import is_patch_assembly
@@ -723,6 +724,41 @@ class EvaProjectLoader(AppLogger):
         if result:
             return result.Sample
         return None
+
+    def get_sample_accessions_for_names(self, project_accession, sample_names):
+        """
+        Retrieve the BioSample accessions of the samples named sample_names in the VCF files of the project.
+        Raises a ValueError if any name cannot be found in the project or if it is associated with more than one
+        BioSample accession.
+        """
+        sample_names = set(sample_names)
+        query = (
+            select(SampleInFile.name_in_file, Sample.biosample_accession).distinct()
+            .join(Sample, SampleInFile.sample)
+            .join(File, SampleInFile.file)
+            .join(Analysis, File.analyses)
+            .join(Project, Analysis.projects)
+            .where(Project.project_accession == project_accession, SampleInFile.name_in_file.in_(sample_names))
+        )
+        name_to_accessions = defaultdict(set)
+        for name_in_file, biosample_accession in self.eva_session.execute(query).fetchall():
+            name_to_accessions[name_in_file].add(biosample_accession)
+
+        errors = []
+        missing_names = sorted(sample_names - set(name_to_accessions))
+        if missing_names:
+            errors.append(f'{len(missing_names)} sample name(s) not found in project {project_accession}: '
+                          f'{", ".join(missing_names)}')
+        ambiguous_names = sorted(name for name, accessions in name_to_accessions.items() if len(accessions) > 1)
+        if ambiguous_names:
+            errors.append(f'{len(ambiguous_names)} sample name(s) associated with more than one BioSample in project '
+                          f'{project_accession}: ' + ', '.join(
+                              f'{name} ({", ".join(sorted(name_to_accessions[name]))})' for name in ambiguous_names))
+        if errors:
+            for error in errors:
+                self.error(error)
+            raise ValueError('; '.join(errors))
+        return {name: accessions.pop() for name, accessions in name_to_accessions.items()}
 
     def insert_sample(self, biosample_accession, ena_accession):
         sample_obj = self.get_sample(biosample_accession)
