@@ -195,10 +195,13 @@ class AssemblySet(Base):
 class EvaSubmission(Base):
     __tablename__ = 'eva_submission'
 
+    # Old eload ID
     eva_submission_id = Column(Integer, primary_key=True, autoincrement=True)
     eva_submission_status_id = Column(ForeignKey('eva_submission_status_cv.eva_submission_status_id', match='FULL'),
                                       nullable=False)
     hold_date = Column(Date)
+    # New submission ID
+    submission_id = Column(String(36))
     eva_submission_status = relationship('EvaSubmissionStatusCv')
 
 
