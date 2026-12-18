@@ -177,7 +177,7 @@ SELECT DISTINCT project.project_accession,
      LEFT JOIN project_counts USING (project_accession)
      LEFT JOIN project_children_taxonomy USING (project_accession)
      LEFT JOIN project_samples_temp1 USING (project_accession)
-     LEFT JOIN project_eva_submission project_eva_submission(project_accession, eva_submission_id, eload_id, old_eva_submission_id) USING (project_accession)
+     LEFT JOIN project_eva_submission USING (project_accession)
      LEFT JOIN project_experiment USING (project_accession)
      LEFT JOIN ( SELECT project_publication.project_accession,
             string_agg((project_publication.db::text || ':'::text) || project_publication.id::text, ', '::text) AS ids
@@ -195,7 +195,7 @@ SELECT DISTINCT project.project_accession,
             string_agg(project_platform.platform::text, ', '::text) AS platform
            FROM project_platform
           GROUP BY project_platform.project_accession) d(project_accession_1, platform) ON d.project_accession_1::text = project.project_accession::text
-     JOIN eva_submission USING (eva_submission_id)
+     JOIN eva_submission ON project_eva_submission.old_ticket_id = eva_submission.eva_submission_id
      LEFT JOIN project_resource r USING (project_accession)
      LEFT JOIN ( SELECT browsable_file.project_accession,
             bool_or(browsable_file.loaded) AS browsable
