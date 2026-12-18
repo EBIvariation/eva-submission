@@ -147,3 +147,57 @@ python migrate_submission.py --eload 506
 # If there's also a project directory to copy
 python migrate_submission.py --eload 506 --project PRJEB12345
 ```
+
+## EVAPRO schema migrations
+
+Install the project dependencies and run Alembic from the repository root.
+Alembic uses the application's EVAPRO connection settings by default. Set
+`SUBMISSIONCONFIG` to the submission configuration file, or use the default
+`~/.submission_config.yml`.
+
+To override the application configuration, set `EVAPRO_DATABASE_URL` to a
+PostgreSQL SQLAlchemy URL for the target database. The connection's default
+schema must be the intended EVAPRO schema.
+
+For an empty schema, apply both revisions:
+
+```bash
+alembic upgrade head
+```
+
+For an existing, unversioned EVAPRO database, first verify that the schema
+matches the [V1 baseline](migrations/versions/v1_upgrade.sql). Then record V1
+and apply V2:
+
+```bash
+alembic stamp v1             # Records the revision without running its schema changes
+alembic upgrade v1:v2 --sql  # Optional SQL preview
+alembic upgrade head
+alembic current              # Confirm the database is at v2
+```
+
+### Create and apply a new revision
+
+With V2 as the latest revision, create V3 from the repository root:
+
+```bash
+alembic revision --rev-id v3 -m "describe the schema change"
+```
+
+Open the generated file in `migrations/versions/`, confirm that
+`down_revision = 'v2'`, and add the schema change to `upgrade()`.
+New revisions are upgrade-only by default.
+
+The schema upgrade is done automatically on deployment to development and production.
+To run manually, select the target database using the connection configuration above
+and run the following:
+
+```bash
+alembic current              # Confirm the database is at v2
+alembic upgrade v2:v3 --sql  # Optional SQL preview
+alembic upgrade v3
+alembic current              # Confirm the database is at v3
+```
+
+Alembic uses the database's recorded revision to apply only pending migrations.
+Use `alembic upgrade head` to apply through the latest revision.

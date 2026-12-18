@@ -1,4 +1,5 @@
 import os
+from tempfile import TemporaryDirectory
 from unittest import TestCase
 
 from eva_submission.steps.rename_contigs_from_insdc_in_assembly import RenameContigsInAssembly
@@ -36,9 +37,9 @@ class TestRenameContigs(TestCase):
         }
 
     def test_rename_genome(self):
-        assembly_custom = os.path.join(self.resources, 'GCA_000002945.2', 'GCA_000002945.2_custom.fa')
-        self.rename.rewrite_changing_names(assembly_custom)
-
+        with TemporaryDirectory() as output_dir:
+            assembly_custom = os.path.join(output_dir, 'GCA_000002945.2_custom.fa')
+            self.rename.rewrite_changing_names(assembly_custom)
 
     def test_contigs_found_in_vcf_header(self):
         assert self.rename._contigs_found_in_vcf_header() == {'III', 'MTR', 'I', 'II', 'MT', 'chr=1'}

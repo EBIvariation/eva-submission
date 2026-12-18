@@ -593,13 +593,14 @@ class EvaProjectLoader(AppLogger):
         This function links project and Submission in EVAPRO.
         TODO: This is project specific where it should be analysis specific.
         """
-        query = select(EvaSubmission).where(EvaSubmission.eva_submission_id == submission_id)
+        query = select(EvaSubmission).where(EvaSubmission.submission_id == submission_id)
         result = self.eva_session.execute(query).fetchone()
         if result:
             eva_submission_obj = result.EvaSubmission
         else:
-            eva_submission_obj = EvaSubmission(eva_submission_id=submission_id, eva_submission_status_id=6)
+            eva_submission_obj = EvaSubmission(submission_id=submission_id, eva_submission_status_id=6)
             self.eva_session.add(eva_submission_obj)
+            self.eva_session.flush()
         query = select(ProjectEvaSubmission).where(
             ProjectEvaSubmission.project_accession == project_obj.project_accession,
             ProjectEvaSubmission.submission_id == submission_id
@@ -608,8 +609,13 @@ class EvaProjectLoader(AppLogger):
         if result:
             project_eva_submission_obj = result.ProjectEvaSubmission
         else:
-            project_eva_submission_obj = ProjectEvaSubmission(project_accession=project_obj.project_accession,
-                                                              old_ticket_id=submission_id, submission_id=submission_id)
+            # Study browser view actually joins to EvaSubmission using old_ticket_id=eva_submission_id, hence we need to
+            # continue assigning it here
+            project_eva_submission_obj = ProjectEvaSubmission(
+                project_accession=project_obj.project_accession,
+                old_ticket_id=eva_submission_obj.eva_submission_id,
+                submission_id=submission_id,
+            )
             self.eva_session.add(project_eva_submission_obj)
 
 

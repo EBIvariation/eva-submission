@@ -82,6 +82,9 @@ class TestEloadBrokering(TestCase):
         nobackup_eloads = glob.glob(os.path.join(self.resources_folder, 'nobackup_eloads', 'submission_3'))
         for nobackup_eload in nobackup_eloads:
             shutil.rmtree(nobackup_eload)
+        updated_metadata_file = os.path.join(self.resources_folder, 'brokering', 'updated_metadata.json')
+        if os.path.exists(updated_metadata_file):
+            os.remove(updated_metadata_file)
 
     def test_upload_to_bioSamples(self):
         self.eload.submission_cfg.set('validation', 'valid', 'metadata_spreadsheet',

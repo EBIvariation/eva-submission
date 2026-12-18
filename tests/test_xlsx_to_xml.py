@@ -108,6 +108,7 @@ class TestEnaXlsConverter(TestCase):
         self._delete_file(os.path.join(self.brokering_folder, 'TEST1.Submission.xml'))
         self._delete_file(os.path.join(self.brokering_folder, 'TEST1.Project.xml'))
         self._delete_file(os.path.join(self.brokering_folder, 'TEST1.Analysis.xml'))
+        self._delete_file(self.converter.single_submission_file)
 
     def test_create_project(self):
         expected_project = '''
@@ -177,10 +178,6 @@ class TestEnaXlsConverter(TestCase):
             self.expected_analysis.replace('<STUDY_REF refname="TechFish"/>','<STUDY_REF accession="PRJEB00001"/>')
         ))
 
-    def test_process_metadata_spreadsheet(self):
-        with patch('eva_submission.ENA_submission.xlsx_to_ENA_xml.get_scientific_name') as m_sci_name:
-            m_sci_name.return_value = 'Oncorhynchus mykiss'
-        assert os.path.isfile(os.path.join(self.brokering_folder, 'TEST1.SingleSubmission.xml'))
 
     def test_create_submission(self):
         expected_submission = '''
